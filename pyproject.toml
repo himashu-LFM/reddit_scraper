@@ -1,0 +1,46 @@
+[project]
+name = "reddit-scraper"
+version = "1.0.0"
+description = "Production-grade Reddit data ingestion platform"
+requires-python = ">=3.10"
+
+[project.scripts]
+reddit-scraper = "app.cli:app"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "C4", "RET", "SIM"]
+ignore = ["S101", "B008", "RET504"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S311"]
+"migrations/*" = ["E501"]
+# admin.py embeds the dashboard's HTML/CSS/JS as a string literal; rewrapping
+# markup to satisfy a Python line-length rule makes it harder to read, not easier.
+"app/api/routes/admin.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+warn_unused_ignores = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "integration: requires a live PostgreSQL (set TEST_DATABASE_URL)",
+    "benchmark: performance benchmark, slow",
+]
+filterwarnings = ["ignore::DeprecationWarning"]

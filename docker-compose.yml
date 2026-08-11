@@ -1,0 +1,67 @@
+# Local stack: FastAPI + PostgreSQL. No Redis, no broker — see ARCHITECTURE.md §1.
+#
+#   docker compose up
+#
+# starts the database, applies migrations and serves the API on :8000.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reddit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reddit}
+      POSTGRES_DB: ${POSTGRES_DB:-reddit}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-reddit} -d ${POSTGRES_DB:-reddit}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: .
+    command: ["api"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-reddit}:${POSTGRES_PASSWORD:-reddit}@db:5432/${POSTGRES_DB:-reddit}
+      # The API container also drains the queue, so a single `docker compose up`
+      # is a complete working system. Set to false when scaling workers out.
+      RUN_WORKER_IN_API: "true"
+      SCHEDULER_ENABLED: "true"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - exports:/app/exports
+    restart: unless-stopped
+
+  # Separate worker processes. Enable with:  docker compose --profile worker up
+  # and set RUN_WORKER_IN_API=false on the api service.
+  worker:
+    build: .
+    command: ["worker"]
+    profiles: ["worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-reddit}:${POSTGRES_PASSWORD:-reddit}@db:5432/${POSTGRES_DB:-reddit}
+      SCHEDULER_ENABLED: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - exports:/app/exports
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  exports:

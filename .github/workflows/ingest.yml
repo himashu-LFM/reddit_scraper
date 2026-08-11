@@ -1,0 +1,59 @@
+# Deployment Option C: scheduled ingestion with no always-on compute.
+#
+# Requires repository secrets DATABASE_URL, REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET
+# and a repository variable REDDIT_USER_AGENT.
+#
+# Create jobs once (via the API, the CLI, or the seed step below); each run drains
+# whatever is PENDING. Checkpoints live in the database, so every run resumes
+# exactly where the previous one stopped.
+
+name: Reddit ingestion
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      max_jobs:
+        description: Jobs to drain this run
+        default: "5"
+
+concurrency:
+  # Never let two runs collide. SKIP LOCKED would make it safe anyway, but
+  # overlapping runs waste API budget for no benefit.
+  group: reddit-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+      REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+      REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT }}
+      APP_ENV: production
+      SCHEDULER_ENABLED: "false"
+      RUN_WORKER_IN_API: "false"
+      LOG_FORMAT: json
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Apply migrations
+        run: alembic upgrade head
+
+      - name: Drain pending jobs
+        run: python -m app.cli worker run-once --max-jobs ${{ inputs.max_jobs || 5 }}
+
+      - name: Retention cleanup
+        # Cheap, idempotent, and there is no always-on scheduler in this mode.
+        run: python -m app.cli cleanup

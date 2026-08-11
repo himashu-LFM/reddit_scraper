@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.git/
+.gitignore
+tests/
+exports/
+*.md
+!README.md
+.env
+htmlcov/
+.coverage

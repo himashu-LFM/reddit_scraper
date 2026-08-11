@@ -1,0 +1,18 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.0
+sqlalchemy[asyncio]==2.0.36
+alembic==1.14.0
+asyncpg==0.30.0
+psycopg[binary]==3.2.3
+httpx==0.28.1
+structlog==24.4.0
+apscheduler==3.11.0
+# typer <0.16 calls click's pre-8.2 Parameter.make_metavar() signature, which
+# breaks --help on click 8.2+. Pin both so the CLI works on a fresh install.
+typer==0.19.2
+click==8.3.1
+rich==13.9.4
+pyarrow==18.1.0
+python-dateutil==2.9.0.post0

@@ -1,0 +1,8 @@
+Alembic migrations.
+
+The database URL is taken from Settings (DATABASE_URL) at runtime; alembic.ini
+deliberately contains no credentials.
+
+  alembic upgrade head          # apply
+  alembic revision --autogenerate -m "..."   # after changing app/database/models.py
+  alembic downgrade -1          # roll back one
