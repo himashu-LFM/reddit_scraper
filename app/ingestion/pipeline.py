@@ -13,8 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from app.core.config import Settings
-from app.core.config import settings as default_settings
+from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.database.models import IngestionJob, JobStatus, utcnow
 from app.database.repositories import checkpoints as ckpt_repo
@@ -71,7 +70,10 @@ class IngestionContext:
     job_id: uuid.UUID
     job: IngestionJob
     client: RedditClient
-    settings: Settings = field(default=default_settings)
+    # default_factory, not default: from Python 3.11 dataclasses reject any
+    # default whose type is unhashable, and pydantic models are. get_settings()
+    # is lru_cached, so this still resolves to the one process-wide instance.
+    settings: Settings = field(default_factory=get_settings)
     stats: JobStats = field(default_factory=JobStats)
     warnings: list[str] = field(default_factory=list)
     coverage: dict[str, Any] = field(default_factory=dict)
