@@ -29,7 +29,8 @@ case "$role" in
     # transactional and idempotent, so a restart or a second replica is safe.
     echo "applying migrations…"
     alembic upgrade head
-    exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers
+    # Render/Fly/Heroku inject the port to bind; default to 8000 locally.
+    exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers
     ;;
   worker)
     wait_for_db

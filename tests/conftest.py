@@ -30,6 +30,25 @@ requires_db = pytest.mark.skipif(
 )
 
 
+def pytest_collection_modifyitems(config, items):
+    """Benchmarks are opt-in.
+
+    They ingest tens of thousands of rows and take minutes — fine when you ask
+    for them, wrong on every push. A plain `pytest` (and therefore CI) must not
+    silently run them; opt in with `-m benchmark` or RUN_BENCHMARKS=1.
+    """
+    requested = "benchmark" in (config.getoption("-m") or "")
+    if requested or os.environ.get("RUN_BENCHMARKS"):
+        return
+
+    skip_benchmark = pytest.mark.skip(
+        reason="benchmark: opt in with `-m benchmark` or RUN_BENCHMARKS=1"
+    )
+    for item in items:
+        if "benchmark" in item.keywords:
+            item.add_marker(skip_benchmark)
+
+
 @pytest.fixture
 def settings():
     from app.core.config import Settings

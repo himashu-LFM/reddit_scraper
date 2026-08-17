@@ -152,6 +152,32 @@ class TestNoOtherMigrationDrift:
         heads = ScriptDirectory.from_config(cfg).get_heads()
         assert len(heads) == 1, f"branched migration history: {heads}"
 
+    def test_empty_database_url_fails_with_an_actionable_message(self):
+        """A missing CI secret expands to '' rather than being unset.
+
+        Without an explicit check that surfaces ten frames deep in SQLAlchemy as
+        "Could not parse SQLAlchemy URL from string ''", which says nothing about
+        the secret that is actually missing.
+        """
+        env_source = (PROJECT_ROOT / "migrations" / "env.py").read_text(encoding="utf-8")
+        assert "if not database_url.strip():" in env_source
+        assert "DATABASE_URL is empty" in env_source
+
+    def test_scheduled_ingest_workflow_guards_on_configuration(self):
+        """The cron workflow must skip, not fail, when secrets are absent —
+        otherwise it turns the repository red every 15 minutes."""
+        workflow = PROJECT_ROOT / ".github" / "workflows" / "ingest.yml"
+        if not workflow.exists():
+            pytest.skip("ingest workflow not present")
+        content = workflow.read_text(encoding="utf-8")
+        assert "steps.preflight.outputs.configured == 'true'" in content
+        for step in ("Apply migrations", "Drain pending jobs", "Retention cleanup"):
+            index = content.index(step)
+            following = content[index : index + 400]
+            assert "steps.preflight.outputs.configured" in following, (
+                f"step {step!r} runs unguarded and will fail on missing secrets"
+            )
+
     def test_alembic_ini_contains_no_credentials(self):
         """Credentials belong in the environment, never in a committed file."""
         content = (PROJECT_ROOT / "alembic.ini").read_text(encoding="utf-8")

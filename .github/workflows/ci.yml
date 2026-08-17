@@ -8,6 +8,8 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # Without this a hung test burns up to GitHub's 6-hour default.
+    timeout-minutes: 15
 
     services:
       postgres:
@@ -45,7 +47,9 @@ jobs:
           DATABASE_URL: postgresql+asyncpg://reddit:reddit@localhost:5432/reddit_test
 
       - name: Tests
-        run: pytest -q --cov=app --cov-report=term-missing
+        # Benchmarks are excluded here as well as in conftest: they ingest tens
+        # of thousands of rows and are not a per-push signal.
+        run: pytest -q -m "not benchmark" --cov=app --cov-report=term-missing
         env:
           # Integration tests activate only when this is set.
           TEST_DATABASE_URL: postgresql+asyncpg://reddit:reddit@localhost:5432/reddit_test

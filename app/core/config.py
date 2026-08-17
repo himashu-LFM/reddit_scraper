@@ -106,9 +106,15 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def _require_async_driver(cls, v: str) -> str:
-        if v.startswith("postgresql://"):
-            # A sync URL silently breaks AsyncEngine much later, with a confusing error.
-            return v.replace("postgresql://", "postgresql+asyncpg://", 1)
+        """Normalize to the asyncpg driver.
+
+        Managed hosts (Render, Heroku, Supabase) hand out `postgres://` or
+        `postgresql://`. Either one silently breaks AsyncEngine much later with a
+        confusing error, so convert here rather than at first query.
+        """
+        for prefix in ("postgresql://", "postgres://"):
+            if v.startswith(prefix):
+                return "postgresql+asyncpg://" + v[len(prefix) :]
         return v
 
     # --- Derived -----------------------------------------------------------
