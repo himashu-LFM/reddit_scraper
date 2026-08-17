@@ -40,20 +40,56 @@ jobs:
       LOG_FORMAT: json
 
     steps:
+      # A secret that does not exist expands to an empty string rather than
+      # failing, so without this guard the scheduled run fails every 15 minutes
+      # with a confusing SQLAlchemy stack trace. Skip cleanly until the
+      # deployment is actually configured.
+      - name: Check configuration
+        id: preflight
+        run: |
+          missing=()
+          [ -n "$DATABASE_URL" ]          || missing+=("DATABASE_URL (secret)")
+          [ -n "$REDDIT_CLIENT_ID" ]      || missing+=("REDDIT_CLIENT_ID (secret)")
+          [ -n "$REDDIT_CLIENT_SECRET" ]  || missing+=("REDDIT_CLIENT_SECRET (secret)")
+          [ -n "$REDDIT_USER_AGENT" ]     || missing+=("REDDIT_USER_AGENT (variable)")
+
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "All required configuration is present." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Ingestion skipped — not configured"
+              echo
+              echo "Missing:"
+              printf '* `%s`\n' "${missing[@]}"
+              echo
+              echo "Add these under **Settings → Secrets and variables → Actions**."
+              echo "Until then this workflow will skip rather than fail."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.preflight.outputs.configured == 'true'
+
       - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.configured == 'true'
         with:
           python-version: "3.12"
           cache: pip
 
       - run: pip install -r requirements.txt
+        if: steps.preflight.outputs.configured == 'true'
 
       - name: Apply migrations
+        if: steps.preflight.outputs.configured == 'true'
         run: alembic upgrade head
 
       - name: Drain pending jobs
+        if: steps.preflight.outputs.configured == 'true'
         run: python -m app.cli worker run-once --max-jobs ${{ inputs.max_jobs || 5 }}
 
       - name: Retention cleanup
         # Cheap, idempotent, and there is no always-on scheduler in this mode.
+        if: steps.preflight.outputs.configured == 'true'
         run: python -m app.cli cleanup
