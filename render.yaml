@@ -1,0 +1,86 @@
+# Render Blueprint. Push this file, then: Render Dashboard -> New -> Blueprint.
+#
+# Creates a Postgres database and one web service that also drains the job queue
+# (RUN_WORKER_IN_API=true), so this is a complete working deployment.
+#
+# IMPORTANT: the web service must NOT be on Render's free instance type. Free
+# instances sleep after ~15 minutes of inactivity, which stops the in-process
+# scheduler and worker — collection would silently halt. If you want a free
+# deployment, set plan: free below and drive ingestion with the cron job at the
+# bottom instead (uncomment it and set RUN_WORKER_IN_API=false).
+
+databases:
+  - name: reddit-db
+    databaseName: reddit
+    user: reddit
+    plan: basic-256mb        # 'free' works but is deleted after 30 days
+
+services:
+  - type: web
+    name: reddit-scraper-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: api       # entrypoint role: waits for db, migrates, serves
+    plan: starter            # do not use 'free' with RUN_WORKER_IN_API=true
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: reddit-db
+          property: connectionString
+      - key: APP_ENV
+        value: production
+      - key: LOG_FORMAT
+        value: json
+      - key: RUN_WORKER_IN_API
+        value: "true"
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      # Generated once by Render; read it from the dashboard to call the API.
+      - key: API_KEYS
+        generateValue: true
+      # Set these in the dashboard — never commit them.
+      - key: REDDIT_CLIENT_ID
+        sync: false
+      - key: REDDIT_CLIENT_SECRET
+        sync: false
+      - key: REDDIT_USER_AGENT
+        sync: false
+      # Conservative defaults; raise only if you have the API budget for it.
+      - key: REDDIT_MAX_CONCURRENCY
+        value: "3"
+      - key: REDDIT_REQUESTS_PER_MINUTE
+        value: "60"
+      - key: STORE_RAW_RESPONSES
+        value: "false"
+
+# ---------------------------------------------------------------------------
+# Free-tier alternative: leave the web service on plan: free with
+# RUN_WORKER_IN_API=false and SCHEDULER_ENABLED=false, then uncomment this to
+# run ingestion on a schedule instead. A sleeping web service cannot collect,
+# but a cron job always runs.
+# ---------------------------------------------------------------------------
+#  - type: cron
+#    name: reddit-scraper-ingest
+#    runtime: docker
+#    dockerfilePath: ./Dockerfile
+#    dockerCommand: worker-once --max-jobs 5
+#    schedule: "*/15 * * * *"
+#    envVars:
+#      - key: DATABASE_URL
+#        fromDatabase:
+#          name: reddit-db
+#          property: connectionString
+#      - key: APP_ENV
+#        value: production
+#      - key: SCHEDULER_ENABLED
+#        value: "false"
+#      - key: RUN_WORKER_IN_API
+#        value: "false"
+#      - key: REDDIT_CLIENT_ID
+#        sync: false
+#      - key: REDDIT_CLIENT_SECRET
+#        sync: false
+#      - key: REDDIT_USER_AGENT
+#        sync: false
